@@ -1,0 +1,465 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>AskAnything AI</title>
+<!--
+=====================================================================
+ ASKANYTHING AI - HOW THIS FILE IS ORGANISED (read me first)
+ 1. <style>   : all colours live in :root (search "COLOURS"). Change them there.
+ 2. <body>    : 4 screens (home, hist, chat, voice) + a bottom sheet (#sheet).
+ 3. <script>  : search for the "=====" banners:
+      ICONS   - all SVG icons (add a new icon here)
+      TOOLS   - AI Chat / Writer / Study / Summarizer. ADD A NEW TOOL HERE
+      AI CALL - how the app talks to the AI (no API key needed inside Claude)
+      VOICE   - microphone, speech-to-text, text-to-speech, hands-free loop
+      THEME   - dark / light switch
+=====================================================================
+-->
+<style>
+/* ===== COLOURS: change the whole look from here ===== */
+:root{--bg:#07061a;--bg2:#0f0c2b;--gl:rgba(255,255,255,.055);--gb:rgba(255,255,255,.1);--tx:#f4f2ff;--mu:#8d89b5;--v:#7c4dff;--m:#c04dff;--c:#22d3ee;--ub:linear-gradient(135deg,#6a3df0,#8a4dff);--cb:#0a0818;color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+:root[data-theme="light"]{--bg:#f4f2fd;--bg2:#e8e4fa;--gl:rgba(255,255,255,.78);--gb:rgba(110,80,220,.16);--tx:#17133a;--mu:#6b668f;--cb:#1b1740;color-scheme:light}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;min-height:100dvh;margin:0}
+body{background:var(--bg);color:var(--tx);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Inter","Segoe UI",Roboto,sans-serif;display:flex;justify-content:center;transition:background .3s}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
+svg{display:block}
+#app{width:100%;max-width:480px;height:100%;min-height:100dvh;position:relative;overflow:hidden;background:radial-gradient(520px 340px at 90% -5%,rgba(124,77,255,.38),transparent 70%),radial-gradient(420px 320px at -10% 100%,rgba(192,77,255,.16),transparent 70%)}
+.scr{position:absolute;inset:0;display:none;flex-direction:column;padding:18px 18px 0}
+.scr.on{display:flex;animation:fi .4s cubic-bezier(.2,.8,.2,1) both}
+@keyframes fi{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+.glass{background:var(--gl);border:1px solid var(--gb);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.hi{color:var(--mu);font-size:13px;margin:2px 0 4px}
+h1{font-size:27px;line-height:1.15;margin:0;font-weight:800;letter-spacing:-.03em;max-width:250px}
+h1 em{font-style:normal;background:linear-gradient(90deg,var(--v),var(--m),var(--c));-webkit-background-clip:text;background-clip:text;color:transparent}
+.tools{display:flex;align-items:center;gap:8px}
+.av{width:42px;height:42px;border-radius:50%;padding:2px;background:linear-gradient(135deg,var(--v),var(--m),var(--c))}
+.av div{width:100%;height:100%;border-radius:50%;background:var(--bg2);display:grid;place-items:center;color:#b794ff}
+.srch{display:flex;align-items:center;gap:8px;border-radius:16px;padding:0 14px;margin-top:18px;color:var(--mu);transition:border-color .2s}
+.srch:focus-within{border-color:var(--v)}
+.srch input{flex:1;background:none;border:0;outline:0;color:var(--tx);font:inherit;padding:13px 0}
+.sc{flex:1;overflow:auto;padding-bottom:12px;margin:0 -18px;padding-left:18px;padding-right:18px;scrollbar-width:none}
+.sec{display:flex;justify-content:space-between;align-items:baseline;font-weight:700;margin:20px 0 10px}
+.sec small{color:var(--mu);font-weight:500;font-size:12px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.pc{border-radius:20px;padding:14px;text-align:left;transition:transform .25s,border-color .25s,box-shadow .25s;animation:fi .5s both}
+.pc:hover{transform:translateY(-4px);border-color:var(--v);box-shadow:0 12px 30px rgba(124,77,255,.25)}
+.pc:active{transform:scale(.97)}
+.ib{width:40px;height:40px;flex:none;border-radius:13px;display:grid;place-items:center;color:#c9b3ff;background:linear-gradient(135deg,rgba(124,77,255,.4),rgba(192,77,255,.2))}
+.pc b{display:block;margin:12px 0 2px;font-size:14.5px}.pc small{color:var(--mu);font-size:12px;line-height:1.3;display:block;min-height:32px}
+.pc .u{display:flex;justify-content:space-between;align-items:center;margin-top:10px;background:var(--ub);color:#fff;border-radius:11px;padding:7px 10px;font-size:12px;font-weight:600}
+.rc{display:flex;align-items:center;gap:12px;width:100%;border-radius:16px;padding:11px 12px;margin-bottom:9px;text-align:left;transition:transform .2s,border-color .2s;animation:fi .45s both}
+.rc:hover{border-color:var(--v)}.rc:active{transform:scale(.98)}
+.rc .ib{width:36px;height:36px}
+.rc span{flex:1;font-size:13.5px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.rc i{color:var(--mu)}
+.empty{color:var(--mu);font-size:13px;text-align:center;padding:18px 0}
+.ctar{display:flex;gap:10px;margin:6px 0 12px}
+.cta{flex:1;position:relative;background:var(--ub);color:#fff;border-radius:18px;padding:15px;font-weight:700;box-shadow:0 10px 30px rgba(124,77,255,.45);transition:transform .15s;overflow:hidden}
+.cta::after{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 30%,rgba(255,255,255,.25) 50%,transparent 70%);transform:translateX(-100%);animation:sh 3.5s infinite}
+@keyframes sh{to{transform:translateX(100%)}}
+.vbtn{width:54px;border-radius:18px;display:grid;place-items:center;color:#c9b3ff}
+.cta:active,.vbtn:active{transform:scale(.96)}
+.nav{display:flex;justify-content:space-around;align-items:flex-end;padding:8px 0 12px;margin:0 -18px;border-top:1px solid var(--gb);background:var(--bg)}
+.nav button{display:flex;flex-direction:column;align-items:center;font-size:11px;color:var(--mu);gap:3px;min-width:76px;transition:color .2s}
+.nav button.on{color:#b794ff;font-weight:600}
+.nav .mid span{width:46px;height:46px;margin-top:-22px;border-radius:50%;background:var(--ub);color:#fff;display:grid;place-items:center;box-shadow:0 8px 22px rgba(124,77,255,.55);border:3px solid var(--bg)}
+.hd{display:flex;align-items:center;justify-content:space-between;padding-bottom:12px}
+.hd b{font-size:16px}.hd .t{display:flex;flex-direction:column;align-items:center;line-height:1.2}.hd .t small{color:var(--mu);font-size:11px;font-weight:500;display:flex;align-items:center;gap:5px}
+.hd .t small::before{content:"";width:6px;height:6px;border-radius:50%;background:#34d399;box-shadow:0 0 8px #34d399}
+.rb{width:40px;height:40px;flex:none;border-radius:50%;display:grid;place-items:center;transition:transform .15s}
+.rb:active{transform:scale(.9)}
+.msgs{flex:1;overflow:auto;display:flex;flex-direction:column;gap:14px;padding:4px 0 14px;scroll-behavior:smooth;scrollbar-width:none}
+.m{animation:fi .35s both}
+.m.user{align-self:flex-end;background:var(--ub);color:#fff;padding:10px 15px;border-radius:20px 20px 5px 20px;max-width:84%;white-space:pre-wrap;word-wrap:break-word;box-shadow:0 6px 18px rgba(106,61,240,.35)}
+.m.assistant{display:flex;gap:10px;border-radius:20px 20px 20px 5px;padding:13px;position:relative;max-width:96%}
+.bg{flex:none;width:30px;height:30px;border-radius:10px;background:linear-gradient(135deg,var(--v),var(--m));display:grid;place-items:center;color:#fff;box-shadow:0 4px 12px rgba(124,77,255,.45)}
+.bd{flex:1;min-width:0;padding-right:20px}
+.tx{white-space:pre-wrap;word-wrap:break-word}.tx+.code,.code+.tx{margin-top:10px}
+.cp{position:absolute;right:8px;top:8px;opacity:.55;padding:4px;color:var(--tx);transition:opacity .2s}.cp:hover{opacity:1}
+.code{background:var(--cb);border:1px solid var(--gb);border-radius:14px;overflow:hidden;color:#ddd8ff;margin-top:8px}
+.code .ch{display:flex;justify-content:space-between;align-items:center;padding:7px 12px;font-size:12px;color:#9a94c9;background:rgba(255,255,255,.04)}
+.code .ch button{font-size:12px;color:#b794ff;font-weight:600}
+.code pre{margin:0;padding:12px;overflow-x:auto;font:12.5px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.dots span{display:inline-block;width:7px;height:7px;margin:5px 2px;border-radius:50%;background:var(--m);animation:bn 1s infinite}
+.dots span:nth-child(2){animation-delay:.15s}.dots span:nth-child(3){animation-delay:.3s}
+@keyframes bn{0%,80%,100%{transform:translateY(0);opacity:.35}40%{transform:translateY(-6px);opacity:1}}
+.hero{margin:auto 0;text-align:center;animation:fi .5s both}
+.mini{width:84px;height:84px;margin:0 auto 14px;border-radius:50%;background:conic-gradient(#7c4dff,#22d3ee,#c04dff,#7c4dff);animation:sp 8s linear infinite;box-shadow:0 0 50px rgba(124,77,255,.6)}
+.mini::after{content:"";display:block;margin:7px;height:70px;border-radius:50%;background:radial-gradient(circle at 35% 30%,rgba(255,255,255,.5),transparent 60%),rgba(10,8,24,.25)}
+.hero h2{margin:0 0 4px;font-size:21px;letter-spacing:-.02em}.hero p{margin:0 0 16px;color:var(--mu);font-size:13.5px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.chip{border-radius:20px;padding:9px 14px;font-size:13px;transition:all .2s}.chip:hover{border-color:var(--v);transform:translateY(-2px)}
+.comp{display:flex;align-items:flex-end;gap:10px;padding:8px 0 14px}
+.comp .box{flex:1;display:flex;border-radius:26px;padding:3px 16px;transition:border-color .2s,box-shadow .2s}
+.comp .box:focus-within{border-color:var(--v);box-shadow:0 0 0 4px rgba(124,77,255,.15)}
+.comp textarea{flex:1;resize:none;background:none;border:0;outline:0;color:var(--tx);font:inherit;max-height:120px;padding:10px 0}
+.fab{flex:none;width:48px;height:48px;border-radius:50%;background:var(--ub);color:#fff;display:grid;place-items:center;box-shadow:0 6px 20px rgba(124,77,255,.55);transition:transform .15s}
+.fab:active{transform:scale(.9)}
+#voice{align-items:center;text-align:center}
+.rep{width:100%;border-radius:16px;padding:10px 13px;font-size:13px;text-align:left;max-height:92px;overflow:auto;white-space:pre-wrap;color:var(--mu)}
+.orbw{flex:1;display:grid;place-items:center;width:100%;position:relative}
+.ring{position:absolute;width:170px;height:170px;border-radius:50%;border:1px solid rgba(160,110,255,.45);opacity:0}
+.orbw.live .ring{animation:rg 2.4s infinite}.orbw.live .ring:nth-child(3){animation-delay:.8s}.orbw.live .ring:nth-child(4){animation-delay:1.6s}
+@keyframes rg{0%{transform:scale(1);opacity:.7}100%{transform:scale(2);opacity:0}}
+.orb{width:176px;height:176px;border-radius:50%;position:relative;background:conic-gradient(from 0deg,#6a3df0,#22d3ee,#ff5fd2,#6a3df0);animation:sp 7s linear infinite;box-shadow:0 0 80px rgba(138,92,255,.75),0 0 160px rgba(124,77,255,.35);z-index:1;transition:transform .4s}
+.orb::before{content:"";position:absolute;inset:6%;border-radius:50%;background:radial-gradient(circle at 50% 120%,rgba(34,211,238,.6),transparent 60%),radial-gradient(circle at 30% 25%,rgba(255,255,255,.7),transparent 50%),rgba(18,12,50,.45)}
+.orbw.live .orb{animation:sp 2.5s linear infinite;transform:scale(1.08)}
+@keyframes sp{to{transform:rotate(360deg)}}
+.wave{display:flex;gap:4px;align-items:center;height:26px;margin-top:6px}
+.wave span{width:3px;height:6px;border-radius:3px;background:linear-gradient(var(--c),var(--m))}
+.live2 .wave span{animation:wv 1s ease-in-out infinite}.wave span:nth-child(2n){animation-delay:.15s}.wave span:nth-child(3n){animation-delay:.3s}.wave span:nth-child(5n){animation-delay:.45s}
+@keyframes wv{0%,100%{height:5px}50%{height:24px}}
+.st{color:var(--mu);font-size:11.5px;letter-spacing:.2em;margin-top:6px}
+.vt{font-size:23px;font-weight:700;letter-spacing:-.02em;min-height:68px;margin:10px 0 12px;line-height:1.25}.vt span{background:linear-gradient(90deg,var(--v),var(--m));-webkit-background-clip:text;background-clip:text;color:transparent}
+.vc{display:flex;align-items:flex-start;justify-content:space-around;width:100%;padding:6px 0 26px}
+.vc small{display:block;color:var(--mu);font-size:11px;margin-top:7px}.vc>button{display:flex;flex-direction:column;align-items:center}
+.mic{width:80px;height:80px;border-radius:50%;border:2px solid #a98bff;background:var(--ub);color:#fff;display:grid;place-items:center;box-shadow:0 0 30px rgba(124,77,255,.6);transition:transform .15s}
+.mic:active{transform:scale(.92)}
+.mic.on{background:linear-gradient(135deg,#ef4444,#f97316);border-color:#ffb4a0;animation:pl 1.3s infinite}
+@keyframes pl{0%{box-shadow:0 0 0 0 rgba(239,68,68,.55)}100%{box-shadow:0 0 0 24px rgba(239,68,68,0)}}
+#sheet{position:fixed;inset:0;background:rgba(3,2,15,.6);display:none;align-items:flex-end;z-index:20}
+#sheet.on{display:flex;animation:fo .25s both}@keyframes fo{from{opacity:0}}
+.sh{width:100%;max-width:480px;margin:0 auto;background:var(--bg2);border:1px solid var(--gb);border-radius:26px 26px 0 0;padding:10px 16px calc(18px + env(safe-area-inset-bottom,0px));animation:sl .3s cubic-bezier(.2,.8,.2,1) both}
+@keyframes sl{from{transform:translateY(100%)}}
+.grab{width:40px;height:4px;border-radius:2px;background:var(--gb);margin:0 auto 12px}
+.sh h3{margin:0 0 10px;font-size:15px}
+.so{display:flex;align-items:center;gap:12px;width:100%;padding:10px;border-radius:14px;text-align:left;margin-bottom:4px}
+.so.on{background:rgba(124,77,255,.18)}.so div{flex:1}.so small{display:block;color:var(--mu);font-size:12px}
+.so.red{color:#ff7a8a}.so.red .ib{color:#ff7a8a;background:rgba(255,90,110,.15)}
+.vban{display:flex;align-items:center;gap:12px;width:100%;border-radius:18px;padding:12px 14px;margin:6px 0 12px;text-align:left;transition:transform .15s,border-color .2s}
+.vban:hover{border-color:var(--v)}.vban:active{transform:scale(.98)}.vban span:nth-child(2){flex:1}.vban b{display:block;font-size:14px}.vban small{color:var(--mu);font-size:12px}.vban i{color:var(--mu)}
+.fld{width:100%;border-radius:16px;padding:14px 16px;margin-bottom:10px;color:var(--tx);font:inherit;outline:0;transition:border-color .2s}
+.fld:focus{border-color:var(--v)}
+.skip{width:100%;margin:12px 0 4px;color:var(--mu);font-weight:600;text-align:center}
+.note{color:var(--mu);font-size:11.5px;text-align:center;margin-top:6px}
+.toast{position:fixed;left:50%;bottom:110px;transform:translateX(-50%);background:var(--tx);color:var(--bg);padding:9px 16px;border-radius:22px;font-size:13px;font-weight:600;z-index:30;animation:fi .3s both}
+</style></head>
+<body><div id="app">
+
+<!-- SCREEN 1: HOME -->
+<section class="scr on" id="home">
+ <div class="row"><div><div class="hi" id="gr">Hello</div><h1>Save your time with <em>AskAnything AI</em></h1></div>
+  <div class="tools"><button class="rb glass thm" aria-label="Switch theme"></button><button class="av" id="avBtn" aria-label="Account"><div data-ic="user"></div></button></div></div>
+ <label class="srch glass"><span data-ic="search" data-s="18"></span><input id="q" placeholder="Search prompts…"></label>
+ <div class="sc">
+  <div class="sec">Popular Prompts<small>4 tools</small></div><div class="grid" id="pop"></div>
+  <div class="sec">Recent Chats</div><div id="rec"></div>
+ </div>
+ <button class="vban glass" id="homeVoice"><span class="ib" data-ic="mic" data-s="22"></span><span><b>Talk to AskAnything AI</b><small>Just speak and hear the answer</small></span><i data-ic="chev" data-s="18"></i></button>
+ <div class="nav" data-nav></div>
+</section>
+
+<!-- SCREEN 2: HISTORY -->
+<section class="scr" id="hist">
+ <div class="hd"><span style="width:40px"></span><b>Chat History</b><button class="rb glass thm" aria-label="Switch theme"></button></div>
+ <div class="sc" id="all"></div>
+ <div class="nav" data-nav></div>
+</section>
+
+<!-- SCREEN 3: CHAT -->
+<section class="scr" id="chat">
+ <div class="hd"><button class="rb glass" id="back" data-ic="back"></button><button class="t" id="tt"><b id="ct">AI Chat</b><small>Online</small></button><button class="rb glass" id="more" data-ic="more"></button></div>
+ <div class="msgs" id="msgs"></div>
+ <div class="comp">
+  <div class="box glass"><textarea id="inp" rows="1"></textarea></div>
+  <button class="fab" id="act" aria-label="Send or speak"></button>
+ </div>
+</section>
+
+<!-- SCREEN 4: VOICE CONVERSATION -->
+<section class="scr" id="voice">
+ <div class="hd" style="width:100%"><button class="rb glass" id="vback" data-ic="back"></button><div class="t"><b>Voice Assistant</b><small>Always here to help you</small></div><button class="rb glass" id="vl" style="font-size:12px;font-weight:700">EN</button></div>
+ <div class="rep glass" id="rep">Tap the mic and talk to me like a phone call.</div>
+ <div class="orbw" id="ow"><div class="ring"></div><div class="ring"></div><div class="ring"></div><div class="orb"></div></div>
+ <div class="wave" id="wv"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+ <div class="st" id="st">TAP TO SPEAK</div>
+ <div class="vt" id="vt"></div>
+ <div class="vc">
+  <button id="kb"><div class="rb glass" data-ic="keyboard"></div><small>Keyboard</small></button>
+  <button id="mb"><div class="mic" id="mic" data-ic="mic" data-s="32"></div><small>Tap to speak</small></button>
+  <button id="cx"><div class="rb glass" data-ic="close"></div><small>End</small></button>
+ </div>
+</section>
+
+<!-- SCREEN 5: LOGIN (shown on first launch; change the fields here) -->
+<section class="scr" id="login" style="justify-content:center">
+ <div class="hero"><div class="mini"></div><h1 style="max-width:none;margin:0 auto 6px">Welcome to <em>AskAnything AI</em></h1><p>Log in to personalise the app and keep your chats on this device.</p></div>
+ <input class="fld glass" id="ln" placeholder="Full name" autocomplete="name">
+ <input class="fld glass" id="le" type="email" placeholder="Email address" autocomplete="email">
+ <input class="fld glass" id="lp" type="password" placeholder="Password (min 6 characters)" autocomplete="new-password">
+ <button class="cta" id="lgo" style="flex:none">Create account</button>
+ <button class="skip" id="lmode">Already have an account? Log in</button>
+ <button class="skip" id="lskip" style="margin-top:0">Continue as guest</button>
+ <div class="note">Creating an account shares your name and email with the app owner. Your password stays on this device and is never stored in plain text.</div>
+</section>
+</div>
+<div id="sheet"><div class="sh"><div class="grab"></div><h3>Chat options</h3><div id="shl"></div></div></div>
+
+<script>
+const $=s=>document.querySelector(s);
+/* ===== CONFIG (standalone version): set these two lines ===== */
+const API_URL="/api/chat";  /* your server endpoint (api/chat.js in this folder). Keep as is when hosting on Vercel. */
+const SIGNUP_URL="";        /* optional: Google Apps Script web-app URL that saves sign-ups into a Google Sheet (see README) */
+
+/* ===== ICONS: add a new icon here, then use data-ic="name" in HTML or ic("name") in JS ===== */
+const IC={
+ home:'<path d="M3 11l9-8 9 8"/><path d="M5 10v10h5v-6h4v6h5V10"/>',
+ mic:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/>',
+ history:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+ sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+ moon:'<path d="M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z"/>',
+ back:'<path d="M15 5l-7 7 7 7"/>',
+ more:'<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>',
+ send:'<path d="M22 2L11 13M22 2l-7 20-4-9-9-4z"/>',
+ search:'<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>',
+ keyboard:'<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>',
+ close:'<path d="M6 6l12 12M18 6L6 18"/>',
+ chat:'<path d="M21 12a8 8 0 01-11.6 7.1L4 20l1-4.6A8 8 0 1121 12z"/>',
+ pen:'<path d="M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/>',
+ book:'<path d="M4 5a2 2 0 012-2h13v16H6a2 2 0 00-2 2zM4 19a2 2 0 012-2h13"/>',
+ file:'<path d="M14 3H6a2 2 0 00-2 2v14a2 2 0 002 2h12a2 2 0 002-2V9zM14 3v6h6M8 13h8M8 17h5"/>',
+ copy:'<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 012-2h9"/>',
+ trash:'<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
+ spark:'<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/>',
+ user:'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0116 0"/>',
+ chev:'<path d="M9 5l7 7-7 7"/>',
+ plus:'<path d="M12 5v14M5 12h14"/>',
+ logout:'<path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9"/>'
+};
+const ic=(n,s=20)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${IC[n]}</svg>`;
+document.querySelectorAll("[data-ic]").forEach(e=>e.innerHTML=ic(e.dataset.ic,+e.dataset.s||20));
+
+/* ===== TOOLS: each tool = one entry. ADD A NEW TOOL by copying one block.
+   n=title, i=icon name, d=description, p=instruction sent to the AI (this is its "personality"),
+   ph=input placeholder, s=suggestion chips ===== */
+const COMMON=" Reply in the same language the user writes in. Use plain text with short lines and - for bullets; **bold** is allowed. Put code inside triple-backtick fences.";
+const MODES={
+ chat:{n:"AI Chat",i:"chat",d:"Ask anything, get instant answers",p:"You are AskAnything AI, a friendly, accurate and concise assistant.",ph:"Type your message…",s:["Explain AI in simple words","Write HTML for a landing page","Give me a productivity tip"]},
+ writer:{n:"Text Writer",i:"pen",d:"Emails, essays and posts, polished",p:"You are a professional writer. Write or improve the requested text and return polished, ready-to-use text.",ph:"What should I write?",s:["Write a job application email","Write a short bedtime story","Make my text sound professional"]},
+ study:{n:"Study Assistant",i:"book",d:"Learn any topic step by step",p:"You are a patient tutor. Explain step by step in simple words with an example, then give a 2-question practice quiz.",ph:"Enter a topic or question…",s:["Explain photosynthesis","Explain Newton’s three laws","How do quadratic equations work?"]},
+ sum:{n:"Text Summarizer",i:"file",d:"Turn long text into key points",p:"Summarize the pasted text: a one-line gist first, then 3 to 5 bullet points.",ph:"Paste the text to summarize…",s:[]}
+};
+
+let chats=[],cid=null,busy=false,fromVoice=false,talk=false,dict=null,rec=null,listening=false,base="",li=0;
+const LANGS=[["en-US","EN"],["hi-IN","HI"],["ur-PK","UR"]];
+const inp=$("#inp");
+try{chats=JSON.parse(localStorage.getItem("aa_chats")||"[]")}catch(e){}
+const save=()=>{try{localStorage.setItem("aa_chats",JSON.stringify(chats.slice(0,40)))}catch(e){}};
+const cur=()=>chats.find(c=>c.id===cid);
+function toast(t){const d=document.createElement("div");d.className="toast";d.textContent=t;document.body.appendChild(d);setTimeout(()=>d.remove(),2400)}
+function show(id){document.querySelectorAll(".scr").forEach(s=>s.classList.toggle("on",s.id===id));if(id==="home")drawHome();if(id==="hist")drawHist();if(id==="chat")drawChat()}
+
+/* ===== NAVIGATION: bottom bar. Add a tab by adding a <button> below ===== */
+document.querySelectorAll("[data-nav]").forEach(n=>{
+ n.innerHTML=`<button data-g="home">${ic("home",22)}Home</button><button class="mid" data-v><span>${ic("plus",24)}</span>New Chat</button><button data-g="hist">${ic("history",22)}History</button>`;
+ n.querySelectorAll("[data-g]").forEach(b=>{b.onclick=()=>show(b.dataset.g);if(b.dataset.g===n.parentElement.id)b.classList.add("on")});
+ n.querySelector("[data-v]").onclick=()=>newChat("chat"); /* center tab = new chat: type OR tap the mic inside it */
+});
+
+/* ===== THEME: dark / light. Button sits in the top-right corner of Home and History, and in the chat options sheet ===== */
+function applyTheme(t){document.documentElement.dataset.theme=t;try{localStorage.setItem("aa_theme",t)}catch(e){}
+ document.querySelectorAll(".thm").forEach(b=>b.innerHTML=ic(t==="light"?"moon":"sun",19))}
+const toggleTheme=()=>applyTheme(document.documentElement.dataset.theme==="light"?"dark":"light");
+document.querySelectorAll(".thm").forEach(b=>b.onclick=toggleTheme);
+let th="dark";try{th=localStorage.getItem("aa_theme")||"dark"}catch(e){}applyTheme(th);
+
+/* ===== GREETING: morning before 12:00, afternoon 12:00-17:00, otherwise evening ===== */
+const hr=new Date().getHours();
+/* ===== LOGIN: simple on-device login (name + email saved in localStorage, no password, no server).
+   For REAL login (Google / email+password) you need a backend such as Firebase Auth or Supabase:
+   call their sign-in inside the lgo click handler below and keep the same setUser({name,email}) call. ===== */
+let user=null;try{user=JSON.parse(localStorage.getItem("aa_user")||"null")}catch(e){}
+function greet(){$("#gr").textContent="Good "+(hr<12?"morning":hr<17?"afternoon":"evening")+(user&&user.name?", "+user.name.split(" ")[0]:"")}
+function setUser(u){user=u;try{u?localStorage.setItem("aa_user",JSON.stringify(u)):localStorage.removeItem("aa_user")}catch(e){}greet()}
+greet();
+if(!SIGNUP_URL&&!window.claude)$("#login .note").textContent="Your details stay on this device. Your password is never stored in plain text.";
+/* Accounts: {email:{name,salt,hash}} in localStorage ("aa_acc"). The password is turned into a salted PBKDF2 hash; it is never stored or sent as plain text.
+   NOTE: this is a convenience lock for THIS device. Real security needs a server (Firebase Auth / Supabase). */
+let signup=true,isOwner=false,acc={};try{acc=JSON.parse(localStorage.getItem("aa_acc")||"{}")}catch(e){}
+async function hashPw(p,salt){const k=await crypto.subtle.importKey("raw",new TextEncoder().encode(p),"PBKDF2",false,["deriveBits"]);
+ const b=await crypto.subtle.deriveBits({name:"PBKDF2",salt:new TextEncoder().encode(salt),iterations:120000,hash:"SHA-256"},k,256);
+ return Array.from(new Uint8Array(b)).map(x=>x.toString(16).padStart(2,"0")).join("")}
+function loginMode(s){signup=s;$("#ln").style.display=s?"":"none";$("#lgo").textContent=s?"Create account":"Log in";
+ $("#lmode").textContent=s?"Already have an account? Log in":"New here? Create an account";$("#lp").autocomplete=s?"new-password":"current-password"}
+loginMode(!Object.keys(acc).length);
+$("#lmode").onclick=()=>loginMode(!signup);
+/* WHO SIGNED UP: every account is saved (name, email, time, login count - never the password) in the app database,
+   path signups/<id>. Only the owner can read it. Open it from Home > profile icon > Registered users, or ask Claude to read it. */
+async function logUser(){if(SIGNUP_URL){try{fetch(SIGNUP_URL,{method:"POST",mode:"no-cors",headers:{"Content-Type":"text/plain"},body:JSON.stringify({name:user.name,email:user.email,time:new Date().toISOString()})})}catch(e){}return}try{const d=await window.claude.use("db"),u=await window.claude.use("user");if(!d||!u)return;
+ const ref=d.collection("signups").doc(await u.id()),old=await ref.get(),o=old.exists?old.data():{};
+ await ref.set({name:user.name,email:user.email,joined:o.joined||Date.now(),last:Date.now(),logins:(o.logins||0)+1})}catch(e){}}
+async function usersList(){const l=$("#shl");l.innerHTML="<div class='empty'>Loading…</div>";$("#sheet h3").textContent="Registered users";
+ try{const d=await window.claude.use("db"),s=await d.collection("signups").get();l.innerHTML="";
+  if(s.empty)l.innerHTML="<div class='empty'>No sign-ups yet.</div>";
+  s.docs.forEach(x=>{const v=x.data(),r=document.createElement("div");r.className="so";r.innerHTML="<div class='ib'>"+ic("user")+"</div><div><b></b><small></small></div>";
+   r.querySelector("b").textContent=v.name||"(no name)";r.querySelector("small").textContent=(v.email||"")+" · "+new Date(v.last).toLocaleDateString()+" · "+(v.logins||1)+" logins";l.appendChild(r)})
+ }catch(e){l.innerHTML="<div class='empty'>Could not load users.</div>"}}
+if(window.claude)window.claude.use("user").then(async u=>{if(u)isOwner=await u.isOwner()}).catch(()=>{});
+$("#lgo").onclick=async()=>{
+ if($("#lgo").disabled)return;$("#lgo").disabled=true;
+ const n=$("#ln").value.trim(),e=$("#le").value.trim().toLowerCase(),p=$("#lp").value;
+ if(signup&&!n){$("#lgo").disabled=false;return toast("Please enter your name")}
+ if(!/^\S+@\S+\.\S+$/.test(e)){$("#lgo").disabled=false;return toast("Please enter a valid email")}
+ if(p.length<6){$("#lgo").disabled=false;return toast("Password must be at least 6 characters")}
+ try{
+  if(signup){
+   if(acc[e]){$("#lgo").disabled=false;return toast("Account exists. Please log in")}
+   const salt=crypto.getRandomValues(new Uint32Array(4)).join("-");
+   acc[e]={name:n,salt,hash:await hashPw(p,salt)};
+   try{localStorage.setItem("aa_acc",JSON.stringify(acc))}catch(x){}
+   setUser({name:n,email:e})
+  }else{
+   const a=acc[e];if(!a){$("#lgo").disabled=false;return toast("No account on this device. Create one first")}
+   if(await hashPw(p,a.salt)!==a.hash){$("#lgo").disabled=false;return toast("Wrong password")}
+   setUser({name:a.name,email:e})
+  }
+ }catch(x){return toast("Sign-in is not supported in this browser")}
+ logUser();$("#lp").value="";show("home")};
+$("#lskip").onclick=()=>{setUser({name:"",email:"",guest:true});show("home")};
+
+function startChat(mode,title){const c={id:Date.now(),title:title||"New chat",mode,msgs:[]};chats.unshift(c);cid=c.id;return c}
+function newChat(mode){startChat(mode);show("chat");inp.focus()}
+function openChat(id){cid=id;show("chat")}
+function rowChat(c,del){const b=document.createElement("button");b.className="rc glass";const i=document.createElement("div");i.className="ib";i.innerHTML=ic(MODES[c.mode].i);
+ const s=document.createElement("span");s.textContent=c.title;const a=document.createElement("i");a.innerHTML=del?ic("trash",17):ic("chev",18);b.append(i,s,a);b.onclick=()=>openChat(c.id);
+ if(del)a.onclick=e=>{e.stopPropagation();chats=chats.filter(x=>x.id!==c.id);save();drawHist()};return b}
+function drawHome(){
+ const q=$("#q").value.toLowerCase(),p=$("#pop");p.innerHTML="";let n=0;
+ for(const k in MODES){const m=MODES[k];if(q&&!(m.n+m.d).toLowerCase().includes(q))continue;
+  const b=document.createElement("button");b.className="pc glass";b.style.animationDelay=(n++*70)+"ms";
+  b.innerHTML="<div class='ib'></div><b></b><small></small><span class='u'>Use this prompt "+ic("chev",14)+"</span>";
+  b.querySelector(".ib").innerHTML=ic(m.i);b.querySelector("b").textContent=m.n;b.querySelector("small").textContent=m.d;b.onclick=()=>newChat(k);p.appendChild(b)}
+ if(!n)p.innerHTML="<div class='empty' style='grid-column:1/3'>No prompts found.</div>";
+ const r=$("#rec");r.innerHTML="";const l=chats.filter(c=>c.msgs.length).slice(0,3);
+ if(!l.length)r.innerHTML="<div class='empty'>No chats yet. Start your first one!</div>";l.forEach(c=>r.appendChild(rowChat(c)))
+}
+function drawHist(){const a=$("#all");a.innerHTML="";const l=chats.filter(c=>c.msgs.length);if(!l.length)a.innerHTML="<div class='empty'>Your chat history will appear here.</div>";l.forEach(c=>a.appendChild(rowChat(c,true)))}
+
+/* ===== MESSAGE RENDERING: **bold**, - bullets and ``` code blocks. Change how replies look here ===== */
+function fmt(d,t){t.split("\n").forEach((ln,i,a)=>{ln=ln.replace(/^\s*[-*]\s+/,"• ");ln.split(/\*\*(.+?)\*\*/g).forEach((p,j)=>{if(!p)return;if(j%2){const b=document.createElement("b");b.textContent=p;d.appendChild(b)}else d.append(p)});if(i<a.length-1)d.append("\n")})}
+function body(el,t){
+ el.textContent="";
+ if(!t){el.innerHTML="<div class='dots'><span></span><span></span><span></span></div>";return}
+ t.split("```").forEach((p,i)=>{
+  if(i%2){const ln=p.split("\n"),lg=ln.shift().trim()||"code",cd=ln.join("\n").replace(/\n$/,"");
+   const w=document.createElement("div");w.className="code";const h=document.createElement("div");h.className="ch";
+   const a=document.createElement("span");a.textContent=lg;const b=document.createElement("button");b.textContent="Copy Code";b.onclick=()=>copy(cd);h.append(a,b);
+   const pre=document.createElement("pre");pre.textContent=cd;w.append(h,pre);el.appendChild(w)}
+  else if(p.trim()){const d=document.createElement("div");d.className="tx";fmt(d,p.trim());el.appendChild(d)}})
+}
+function copy(t){try{navigator.clipboard.writeText(t).then(()=>toast("Copied"),()=>toast("Copy failed"))}catch(e){toast("Copy failed")}}
+function mk(m){const d=document.createElement("div");d.className="m "+m.r+(m.r==="assistant"?" glass":"");
+ if(m.r==="user"){d.textContent=m.t;return d}
+ d.innerHTML="<div class='bg'>"+ic("spark",16)+"</div><div class='bd'></div><button class='cp' aria-label='Copy'>"+ic("copy",16)+"</button>";
+ body(d.querySelector(".bd"),m.t);d.querySelector(".cp").onclick=()=>copy(m.t);return d}
+function drawChat(){
+ const c=cur();if(!c)return;$("#ct").textContent=MODES[c.mode].n;inp.placeholder=MODES[c.mode].ph;
+ const m=$("#msgs");m.innerHTML="";
+ if(!c.msgs.length){const w=document.createElement("div");w.className="hero";
+  w.innerHTML="<div class='mini'></div><h2></h2><p></p><div class='chips'></div>";
+  w.querySelector("h2").textContent=c.mode==="sum"?"Paste any text":"How can I help you?";
+  w.querySelector("p").textContent=MODES[c.mode].d+".";
+  for(const t of MODES[c.mode].s){const b=document.createElement("button");b.className="chip glass";b.textContent=t;b.onclick=()=>send(t);w.querySelector(".chips").appendChild(b)}
+  m.appendChild(w)}
+ c.msgs.forEach(x=>m.appendChild(mk(x)));m.scrollTop=m.scrollHeight;toggleAct()
+}
+function toggleAct(){$("#act").innerHTML=ic(inp.value.trim()?"send":"mic",21)}
+function grow(){inp.style.height="auto";inp.style.height=Math.min(inp.scrollHeight,120)+"px";toggleAct()}
+function vstate(on,label){$("#ow").classList.toggle("live",on);$("#wv").parentElement.classList.toggle("live2",on);$("#st").textContent=label}
+
+/* ===== AI CALL (standalone version): send() posts to API_URL (api/chat.js on your server, which holds the secret key).
+   The notes below describe the older Claude-hosted version and are kept for reference. =====
+   window.claude.use("sample") gives a function that sends messages to Claude.
+   - No API key in the code: it runs through the viewer's Claude account (only works when the app is opened inside Claude).
+   - The AI is memoryless, so we send the last 12 messages every time (that is how it "remembers" the chat).
+   - The tool's instruction (MODES[x].p) is put at the start of the first message.
+   - onText fires again and again with the full text so far = the live typing effect.
+   - Optional: add  modelTier:"quick" | "default" | "complex"  next to cache:false to trade speed vs quality.
+   TO USE YOUR OWN API (website / Play Store / App Store): replace the line  await s(h,{...})  with a fetch() to YOUR server,
+   and let that server call https://api.anthropic.com/v1/messages with your secret key. Never put the key inside this file. */
+async function send(txt){
+ txt=(txt||inp.value).trim();const c=cur();if(!txt||busy||!c)return;
+ inp.value="";grow();c.msgs.push({r:"user",t:txt});if(c.msgs.length===1)c.title=txt.slice(0,40);
+ const bot={r:"assistant",t:""};c.msgs.push(bot);busy=true;save();drawChat();
+ const vo=fromVoice;if(vo)vstate(true,"THINKING…");
+ try{
+  const h=c.msgs.slice(0,-1).filter(m=>m.t&&!m.err).slice(-12).map(m=>({role:m.r,content:m.t}));
+  while(h.length&&h[0].role!=="user")h.shift();
+  const r=await fetch(API_URL,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({mode:c.mode,voice:vo,messages:h})});
+  let j=null;try{j=await r.json()}catch(x){}
+  if(!r.ok||!j||typeof j.text!=="string"||!j.text.trim())throw new Error(j&&typeof j.error==="string"?j.error:r.status===404?"Server file not found. api/chat.js must be inside the api folder.":"Server error ("+r.status+"). Please try again.");
+  bot.t=j.text;
+ }catch(e){bot.err=true;bot.t="⚠ "+(location.protocol==="file:"?"Open the app from your Vercel link, not from the file.":e instanceof TypeError?"No connection. Check your internet and try again.":e.message)}
+ busy=false;save();if($("#chat").classList.contains("on"))drawChat();
+ if(vo&&$("#voice").classList.contains("on")){$("#rep").textContent=bot.t;vstate(false,"TAP TO SPEAK");say(bot.t.replace(/```[\s\S]*?```/g," code ").replace(/\*\*/g,""))}
+ fromVoice=false
+}
+
+/* ===== VOICE: speech-to-text -> send() -> AI -> text-to-speech -> listen again (hands-free loop) =====
+   1) mic() starts listening. Uses Claude "dictation" if available, else the browser SpeechRecognition.
+   2) When you stop talking, the text goes to send() like a normal message.
+   3) say() reads the answer aloud. When it ends, and "talk" mode is on, mic() starts again automatically = phone-call feel.
+   4) Language button cycles EN / HI / UR (LANGS list above). Add more codes like "es-ES" there. */
+function say(t){
+ if(!window.speechSynthesis)return;speechSynthesis.cancel();
+ const u=new SpeechSynthesisUtterance(t);u.lang=LANGS[li][0];
+ u.onstart=()=>vstate(true,"SPEAKING…");
+ u.onend=()=>{vstate(false,"TAP TO SPEAK");if(talk&&$("#voice").classList.contains("on"))setTimeout(mic,400)};
+ speechSynthesis.speak(u)}
+function showT(t){const w=t.trim().split(/\s+/),v=$("#vt");v.textContent="";if(!t.trim())return;const l=w.pop();v.append(w.join(" ")+" ");const s=document.createElement("span");s.textContent=l;v.appendChild(s)}
+function setMic(on){listening=on;$("#mic").classList.toggle("on",on);if(on)vstate(true,"LISTENING…");else if(!busy)vstate(false,"TAP TO SPEAK")}
+function mic(){
+ if(listening){dict?dict.stop():rec&&rec.stop();return}
+ if(window.speechSynthesis)speechSynthesis.cancel();base="";showT("");fromVoice=true;
+ if(dict){dict.start().catch(()=>{toast("Tap the mic to speak");fromVoice=false})}
+ else{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR){toast("Voice is not supported in this browser");fromVoice=false;return}
+  rec=new SR();rec.lang=LANGS[li][0];rec.interimResults=true;
+  rec.onresult=e=>{let t="";for(const r of e.results)t+=r[0].transcript;base=t;showT(t)};
+  rec.onerror=()=>{toast("Tap the mic to speak");fromVoice=false};
+  rec.onend=()=>{setMic(false);if(base.trim()&&fromVoice)send(base)};rec.start();setMic(true)}
+}
+if(window.claude)window.claude.use("dictation").then(d=>{if(!d)return;dict=d;
+ d.onPartial(({text})=>showT((base+" "+text).trim()));
+ d.onFinal(({text})=>{base=(base+" "+text).trim();showT(base)});
+ d.onState(({state})=>{setMic(state==="listening");if(state==="idle"&&base.trim()&&fromVoice)send(base)})}).catch(()=>{});
+function openVoice(fresh){
+ if(fresh||!cur())startChat("chat","Voice chat");
+ talk=true;show("voice");$("#rep").textContent="Tap the mic and talk to me like a phone call.";showT("");mic()}
+function endVoice(){talk=false;if(listening)mic();if(window.speechSynthesis)speechSynthesis.cancel();fromVoice=false;vstate(false,"TAP TO SPEAK")}
+
+/* ===== CHAT OPTIONS SHEET: switch tool, switch theme, clear chat. Add more rows here ===== */
+function sheet(){const c=cur(),l=$("#shl");l.innerHTML="";$("#sheet h3").textContent="Chat options";
+ const row=(cls,icon,t,sub,fn)=>{const b=document.createElement("button");b.className="so "+cls;b.innerHTML="<div class='ib'>"+ic(icon)+"</div><div><b></b><small></small></div>";
+  b.querySelector("b").textContent=t;b.querySelector("small").textContent=sub||"";b.onclick=fn;l.appendChild(b)};
+ for(const k in MODES)row(c.mode===k?"on":"",MODES[k].i,MODES[k].n,MODES[k].d,()=>{c.mode=k;save();$("#sheet").classList.remove("on");drawChat()});
+ row("",document.documentElement.dataset.theme==="light"?"moon":"sun","Switch theme","Dark or light mode",()=>{toggleTheme();$("#sheet").classList.remove("on")});
+ row("red","trash","Clear this chat","",()=>{c.msgs=[];c.title="New chat";save();$("#sheet").classList.remove("on");drawChat()});
+ $("#sheet").classList.add("on")}
+$("#sheet").onclick=e=>{if(e.target.id==="sheet")$("#sheet").classList.remove("on")};
+$("#tt").onclick=$("#more").onclick=sheet;
+/* account sheet: tap the avatar on Home */
+function acct(){const l=$("#shl");l.innerHTML="";$("#sheet h3").textContent="Account";
+ const p=document.createElement("div");p.className="so";p.innerHTML="<div class='ib'>"+ic("user")+"</div><div><b></b><small></small></div>";
+ p.querySelector("b").textContent=user&&user.name?user.name:"Guest";p.querySelector("small").textContent=user&&user.email?user.email:"Not logged in";l.appendChild(p);
+ const out=user&&!user.guest;const o=document.createElement("button");o.className="so"+(out?" red":"");
+ o.innerHTML="<div class='ib'>"+ic(out?"logout":"user")+"</div><div><b></b></div>";o.querySelector("b").textContent=out?"Log out":"Log in";
+ o.onclick=()=>{$("#sheet").classList.remove("on");setUser(null);loginMode(false);show("login")};l.appendChild(o);
+ if(isOwner){const u=document.createElement("button");u.className="so";u.innerHTML="<div class='ib'>"+ic("user")+"</div><div><b>Registered users</b><small>See who signed up (owner only)</small></div>";u.onclick=usersList;l.appendChild(u)}
+ $("#sheet").classList.add("on")}
+$("#avBtn").onclick=acct;
+$("#act").onclick=()=>{if(inp.value.trim())send();else openVoice(false)};
+inp.oninput=grow;inp.onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();send()}};
+$("#mb").onclick=mic;
+$("#kb").onclick=()=>{endVoice();show("chat");inp.focus()};
+$("#vback").onclick=$("#cx").onclick=()=>{endVoice();show("chat")};
+$("#vl").onclick=()=>{li=(li+1)%LANGS.length;$("#vl").textContent=LANGS[li][1];toast("Voice language: "+LANGS[li][1])};
+$("#back").onclick=()=>show("home");
+$("#homeVoice").onclick=()=>openVoice(true);
+
+$("#q").oninput=drawHome;
+drawHome();
+if(!user)show("login"); /* first launch: ask to log in */
+</script></body></html>

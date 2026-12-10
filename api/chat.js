@@ -1,83 +1,208 @@
-// AskAnything AI — Vercel serverless API
-// Set GEMINI_API_KEY in Vercel Project Settings > Environment Variables.
-// Never put an AI API key in index.html or frontend JavaScript.
-const PROMPTS = {
-  chat: "You are AskAnything AI, a friendly, accurate and concise assistant.",
-  writer: "You are a professional writer. Write or improve the requested text and return polished, ready-to-use text.",
-  study: "You are a patient tutor. Explain step by step in simple words with an example, then give a 2-question practice quiz.",
-  sum: "Summarize the pasted text: give a one-line gist first, then 3 to 5 bullet points."
-};
-const COMMON = " Reply in the same language the user writes in. Use plain text with short lines. **bold** is allowed. Put code inside triple-backtick fences.";
 
-function fail(res, status, message) {
-  return res.status(status).json({ error: message });
+const API_BASE = "https://generativelanguage.googleapis.com/v1beta";
+
+const PREFERRED_MODELS = [
+  "gemini-3.5-flash-lite",
+  "gemini-3.8-flash",
+  "gemini-3.7-flash",
+  "gemini-3.5-flash"
+];
+
+const MODE_INSTRUCTIONS = {
+  chat: "You are AskAnything AI, a helpful and accurate AI assistant. Answer clearly and naturally.",
+  "AI Chat": "You are AskAnything AI, a helpful and accurate AI assistant. Answer clearly and naturally.",
+  writer: "You are a professional writing assistant. Create clear, polished and useful writing.",
+  "Text Writer": "You are a professional writing assistant. Create clear, polished and useful writing.",
+  study: "You are a patient study assistant. Explain concepts simply, step by step, with examples when useful.",
+  "Study Assistant": "You are a patient study assistant. Explain concepts simply, step by step, with examples when useful.",
+  summarizer: "You are a text summarizer. Summarize the user's supplied text accurately, preserving its important points.",
+  "Text Summarizer": "You are a text summarizer. Summarize the user's supplied text accurately, preserving its important points."
+};
+
+function send(res, status, data) {
+  return res.status(status).json(data);
+}
+
+async function getAvailableModels(apiKey) {
+  const response = await fetch(`${API_BASE}/models`, {
+    headers: { "x-goog-api-key": apiKey }
+  });
+
+  const data = await response.json();
+
+  if (!response.ok) {
+    throw new Error(
+      data?.error?.message || `Could not check Gemini models (${response.status}).`
+    );
+  }
+
+  return (data.models || [])
+    .filter(model =>
+      (model.supportedGenerationMethods || []).includes("generateContent")
+    )
+    .map(model => model.name.replace(/^models\//, ""));
+}
+
+function getMessageText(message) {
+  if (typeof message === "string") return message;
+
+  if (typeof message?.content === "string") return message.content;
+  if (typeof message?.text === "string") return message.text;
+
+  if (Array.isArray(message?.parts)) {
+    return message.parts
+      .filter(part => typeof part.text === "string")
+      .map(part => part.text)
+      .join("\n");
+  }
+
+  return "";
 }
 
 export default async function handler(req, res) {
   if (req.method !== "POST") {
-    res.setHeader("Allow", "POST");
-    return fail(res, 405, "POST only");
+    return send(res, 405, { text: "Method not allowed." });
   }
 
-  const key = (process.env.GEMINI_API_KEY || "").trim();
-  if (!key) return fail(res, 500, "Gemini API key is missing. Add GEMINI_API_KEY in Vercel Environment Variables.");
+  const apiKey = process.env.GEMINI_API_KEY;
+
+  if (!apiKey) {
+    return send(res, 500, {
+      text: "⚠ GEMINI_API_KEY is missing in Vercel Environment Variables."
+    });
+  }
 
   try {
-    const body = req.body && typeof req.body === "object" ? req.body : {};
-    const mode = ["chat", "writer", "study", "sum"].includes(body.mode) ? body.mode : "chat";
-    const voice = body.voice === true;
-    if (!Array.isArray(body.messages)) return fail(res, 400, "Messages must be an array.");
+    const body = req.body || {};
+    const mode = body.mode || "chat";
+    const voice = Boolean(body.voice);
+    const messages = Array.isArray(body.messages) ? body.messages : [];
 
-    const messages = body.messages.slice(-12).map((m) => ({
-      role: m && m.role === "assistant" ? "model" : "user",
-      parts: [{ text: String((m && m.content) || "").slice(0, 8000) }]
-    })).filter((m) => m.parts[0].text.trim());
+    const contents = messages
+      .slice(-30)
+      .map(message => {
+        const text = getMessageText(message).trim();
+        const role =
+          message?.role === "assistant" || message?.role === "model"
+            ? "model"
+            : "user";
 
-    // Gemini expects the first chat turn to be from the user and roles to alternate.
-    while (messages.length && messages[0].role !== "user") messages.shift();
-    if (!messages.length) return fail(res, 400, "Please type a message.");
-    for (let i = 1; i < messages.length; i++) {
-      if (messages[i].role === messages[i - 1].role) {
-        return fail(res, 400, "Chat history is invalid. Start a new chat and try again.");
-      }
+        return text ? { role, parts: [{ text: text.slice(0, 20000) }] } : null;
+      })
+      .filter(Boolean);
+
+    if (!contents.length) {
+      return send(res, 400, { text: "Please enter a message first." });
     }
 
-    const systemInstruction = (PROMPTS[mode] || PROMPTS.chat) + COMMON +
-      (voice ? " Answer in 1 to 3 short spoken sentences, with no lists or code." : "");
-    const model = (process.env.GEMINI_MODEL || "gemini-2.5-flash").trim();
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`;
-    const response = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: systemInstruction }] },
-        contents: messages,
-        generationConfig: { maxOutputTokens: 2048, temperature: 0.7 }
-      })
+    const systemInstruction =
+      MODE_INSTRUCTIONS[mode] || MODE_INSTRUCTIONS.chat;
+
+    const voiceInstruction = voice
+      ? " Keep your answer natural, clear and suitable for being read aloud."
+      : "";
+
+    let availableModels;
+
+    try {
+      availableModels = await getAvailableModels(apiKey);
+    } catch (error) {
+      return send(res, 502, {
+        text: `⚠ Could not access Gemini models. ${error.message}`
+      });
+    }
+
+    const configuredModel = (process.env.GEMINI_MODEL || "").trim()
+      .replace(/^models\//, "");
+
+    const candidates = [
+      configuredModel,
+      ...PREFERRED_MODELS
+    ].filter((model, index, array) => model && array.indexOf(model) === index);
+
+    const modelsToTry = candidates.filter(model =>
+      availableModels.includes(model)
+    );
+
+    if (!modelsToTry.length) {
+      return send(res, 502, {
+        text: "⚠ No supported Gemini text model was found for this API key. Check your Google AI Studio API key and available models."
+      });
+    }
+
+    let lastError = "";
+
+    for (const model of modelsToTry) {
+      const response = await fetch(
+        `${API_BASE}/models/${model}:generateContent`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-goog-api-key": apiKey
+          },
+          body: JSON.stringify({
+            systemInstruction: {
+              parts: [{ text: systemInstruction + voiceInstruction }]
+            },
+            contents,
+            generationConfig: {
+              temperature: 0.7,
+              maxOutputTokens: 2048
+            }
+          })
+        }
+      );
+
+      const data = await response.json();
+
+      if (response.ok) {
+        const answer = (data.candidates?.[0]?.content?.parts || [])
+          .filter(part => typeof part.text === "string")
+          .map(part => part.text)
+          .join("\n")
+          .trim();
+
+        if (answer) {
+          return send(res, 200, { text: answer });
+        }
+
+        lastError = "Gemini returned an empty response.";
+        continue;
+      }
+
+      lastError = data?.error?.message || `Gemini API error ${response.status}`;
+
+      if (response.status === 404 || response.status === 400) {
+        continue;
+      }
+
+      if (response.status === 429) {
+        return send(res, 429, {
+          text: "⚠ Gemini usage limit reached. Please try again later."
+        });
+      }
+
+      if (response.status === 401 || response.status === 403) {
+        return send(res, 502, {
+          text: "⚠ Gemini API key was rejected or does not have permission. Check GEMINI_API_KEY in Vercel."
+        });
+      }
+
+      return send(res, 502, {
+        text: `⚠ Gemini request failed: ${lastError}`
+      });
+    }
+
+    return send(res, 502, {
+      text: `⚠ Available Gemini models could not generate a response. ${lastError}`
     });
 
-    let data;
-    try { data = await response.json(); }
-    catch { return fail(res, 502, "Gemini returned an unreadable response. Please try again."); }
-
-    if (!response.ok) {
-      const message = data?.error?.message || "Gemini request failed.";
-      if (response.status === 400) return fail(res, 400, "Gemini rejected this request. Try a shorter message.");
-      if (response.status === 401 || response.status === 403) return fail(res, 500, "Gemini API key or API permissions are incorrect. Check your Google AI Studio key.");
-      if (response.status === 404) return fail(res, 500, "Gemini model not found. Check GEMINI_MODEL in Vercel.");
-      if (response.status === 429) return fail(res, 429, "Gemini quota reached. Wait a while or check your API usage limits.");
-      console.error("Gemini API error:", response.status, message);
-      return fail(res, 502, "AI service error. Please try again later.");
-    }
-
-    const text = (data?.candidates?.[0]?.content?.parts || [])
-      .map((part) => typeof part.text === "string" ? part.text : "")
-      .join("")
-      .trim();
-    if (!text) return fail(res, 502, "Gemini returned an empty answer. Please try again.");
-    return res.status(200).json({ text });
   } catch (error) {
-    console.error("AskAnything API error:", error);
-    return fail(res, 500, "Unexpected server error. Please try again.");
+    console.error("AskAnything AI error:", error);
+
+    return send(res, 500, {
+      text: "⚠ Server error. Please try again."
+    });
   }
 }

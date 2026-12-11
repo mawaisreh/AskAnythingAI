@@ -270,54 +270,149 @@ const hr=new Date().getHours();
 /* ===== LOGIN: simple on-device login (name + email saved in localStorage, no password, no server).
    For REAL login (Google / email+password) you need a backend such as Firebase Auth or Supabase:
    call their sign-in inside the lgo click handler below and keep the same setUser({name,email}) call. ===== */
-let user=null;try{user=JSON.parse(localStorage.getItem("aa_user")||"null")}catch(e){}
-function greet(){$("#gr").textContent="Good "+(hr<12?"morning":hr<17?"afternoon":"evening")+(user&&user.name?", "+user.name.split(" ")[0]:"")}
-function setUser(u){user=u;try{u?localStorage.setItem("aa_user",JSON.stringify(u)):localStorage.removeItem("aa_user")}catch(e){}greet()}
+// ===== SUPABASE AUTH =====
+const SUPABASE_URL = "https://poueafjljynlfkklhtqp.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_45RfLVDB3B51Zafzzchhjw_MWh1jIyk";
+
+const sb = window.supabase.createClient(
+  SUPABASE_URL,
+  SUPABASE_ANON_KEY
+);
+
+let user = null;
+let signup = true;
+let isOwner = false;
+
+function greet(){
+  $("#gr").textContent =
+    "Good " +
+    (hr < 12 ? "morning" : hr < 17 ? "afternoon" : "evening") +
+    (user && user.name ? ", " + user.name.split(" ")[0] : "");
+}
+
+function setUser(u){
+  user = u;
+  try{
+    u ? localStorage.setItem("aa_user", JSON.stringify(u))
+      : localStorage.removeItem("aa_user");
+  }catch(e){}
+  greet();
+}
+
 greet();
-if(!SIGNUP_URL&&!window.claude)$("#login .note").textContent="Your details stay on this device. Your password is never stored in plain text.";
-/* Accounts: {email:{name,salt,hash}} in localStorage ("aa_acc"). The password is turned into a salted PBKDF2 hash; it is never stored or sent as plain text.
-   NOTE: this is a convenience lock for THIS device. Real security needs a server (Firebase Auth / Supabase). */
-let signup=true,isOwner=false,acc={};try{acc=JSON.parse(localStorage.getItem("aa_acc")||"{}")}catch(e){}
-async function hashPw(p,salt){const k=await crypto.subtle.importKey("raw",new TextEncoder().encode(p),"PBKDF2",false,["deriveBits"]);
- const b=await crypto.subtle.deriveBits({name:"PBKDF2",salt:new TextEncoder().encode(salt),iterations:120000,hash:"SHA-256"},k,256);
- return Array.from(new Uint8Array(b)).map(x=>x.toString(16).padStart(2,"0")).join("")}
-function loginMode(s){signup=s;$("#ln").style.display=s?"":"none";$("#lgo").textContent=s?"Create account":"Log in";
- $("#lmode").textContent=s?"Already have an account? Log in":"New here? Create an account";$("#lp").autocomplete=s?"new-password":"current-password"}
-loginMode(!Object.keys(acc).length);
-$("#lmode").onclick=()=>loginMode(!signup);
-/* WHO SIGNED UP: every account is saved (name, email, time, login count - never the password) in the app database,
-   path signups/<id>. Only the owner can read it. Open it from Home > profile icon > Registered users, or ask Claude to read it. */
-async function logUser(){if(SIGNUP_URL){try{fetch(SIGNUP_URL,{method:"POST",mode:"no-cors",headers:{"Content-Type":"text/plain"},body:JSON.stringify({name:user.name,email:user.email,time:new Date().toISOString()})})}catch(e){}return}try{const d=await window.claude.use("db"),u=await window.claude.use("user");if(!d||!u)return;
- const ref=d.collection("signups").doc(await u.id()),old=await ref.get(),o=old.exists?old.data():{};
- await ref.set({name:user.name,email:user.email,joined:o.joined||Date.now(),last:Date.now(),logins:(o.logins||0)+1})}catch(e){}}
-async function usersList(){const l=$("#shl");l.innerHTML="<div class='empty'>Loading…</div>";$("#sheet h3").textContent="Registered users";
- try{const d=await window.claude.use("db"),s=await d.collection("signups").get();l.innerHTML="";
-  if(s.empty)l.innerHTML="<div class='empty'>No sign-ups yet.</div>";
-  s.docs.forEach(x=>{const v=x.data(),r=document.createElement("div");r.className="so";r.innerHTML="<div class='ib'>"+ic("user")+"</div><div><b></b><small></small></div>";
-   r.querySelector("b").textContent=v.name||"(no name)";r.querySelector("small").textContent=(v.email||"")+" · "+new Date(v.last).toLocaleDateString()+" · "+(v.logins||1)+" logins";l.appendChild(r)})
- }catch(e){l.innerHTML="<div class='empty'>Could not load users.</div>"}}
-if(window.claude)window.claude.use("user").then(async u=>{if(u)isOwner=await u.isOwner()}).catch(()=>{});
-$("#lgo").onclick=async()=>{
- if($("#lgo").disabled)return;$("#lgo").disabled=true;
- const n=$("#ln").value.trim(),e=$("#le").value.trim().toLowerCase(),p=$("#lp").value;
- if(signup&&!n){$("#lgo").disabled=false;return toast("Please enter your name")}
- if(!/^\S+@\S+\.\S+$/.test(e)){$("#lgo").disabled=false;return toast("Please enter a valid email")}
- if(p.length<6){$("#lgo").disabled=false;return toast("Password must be at least 6 characters")}
- try{
-  if(signup){
-   if(acc[e]){$("#lgo").disabled=false;return toast("Account exists. Please log in")}
-   const salt=crypto.getRandomValues(new Uint32Array(4)).join("-");
-   acc[e]={name:n,salt,hash:await hashPw(p,salt)};
-   try{localStorage.setItem("aa_acc",JSON.stringify(acc))}catch(x){}
-   setUser({name:n,email:e})
-  }else{
-   const a=acc[e];if(!a){$("#lgo").disabled=false;return toast("No account on this device. Create one first")}
-   if(await hashPw(p,a.salt)!==a.hash){$("#lgo").disabled=false;return toast("Wrong password")}
-   setUser({name:a.name,email:e})
+
+function loginMode(s){
+  signup = s;
+  $("#ln").style.display = s ? "" : "none";
+  $("#lgo").textContent = s ? "Create account" : "Log in";
+  $("#lmode").textContent =
+    s ? "Already have an account? Log in"
+      : "New here? Create an account";
+  $("#lp").autocomplete = s ? "new-password" : "current-password";
+}
+
+loginMode(true);
+
+$("#lmode").onclick = () => loginMode(!signup);
+
+async function logUser(){}
+
+async function usersList(){
+  $("#shl").innerHTML =
+    "<div class='empty'>Admin user management will be added securely later.</div>";
+  $("#sheet h3").textContent = "Registered users";
+}
+
+$("#lgo").onclick = async () => {
+  if($("#lgo").disabled) return;
+  $("#lgo").disabled = true;
+
+  const n = $("#ln").value.trim();
+  const e = $("#le").value.trim().toLowerCase();
+  const p = $("#lp").value;
+
+  if(signup && !n){
+    $("#lgo").disabled = false;
+    return toast("Please enter your name");
   }
- }catch(x){return toast("Sign-in is not supported in this browser")}
- logUser();$("#lp").value="";show("home")};
-$("#lskip").onclick=()=>{setUser({name:"",email:"",guest:true});show("home")};
+
+  if(!/^\S+@\S+\.\S+$/.test(e)){
+    $("#lgo").disabled = false;
+    return toast("Please enter a valid email");
+  }
+
+  if(p.length < 6){
+    $("#lgo").disabled = false;
+    return toast("Password must be at least 6 characters");
+  }
+
+  try{
+    let result;
+
+    if(signup){
+      result = await sb.auth.signUp({
+        email: e,
+        password: p,
+        options: {
+          data: {
+            full_name: n
+          }
+        }
+      });
+
+      if(result.error) throw result.error;
+
+      if(!result.data.session){
+        $("#lgo").disabled = false;
+        $("#lp").value = "";
+        return toast("Account created! Please check your email to confirm.");
+      }
+    }else{
+      result = await sb.auth.signInWithPassword({
+        email: e,
+        password: p
+      });
+
+      if(result.error) throw result.error;
+    }
+
+    const u = result.data.user;
+    setUser({
+      name: u.user_metadata.full_name || e.split("@")[0],
+      email: u.email,
+      id: u.id
+    });
+
+    $("#lp").value = "";
+    show("home");
+
+  }catch(err){
+    $("#lgo").disabled = false;
+    toast(err.message || "Login failed. Please try again.");
+  }
+
+  $("#lgo").disabled = false;
+};
+
+$("#lskip").onclick = () => {
+  setUser({name:"",email:"",guest:true});
+  show("home");
+};
+
+// Restore existing Supabase session
+sb.auth.getSession().then(({data}) => {
+  const session = data.session;
+
+  if(session){
+    const u = session.user;
+    setUser({
+      name: u.user_metadata.full_name || u.email.split("@")[0],
+      email: u.email,
+      id: u.id
+    });
+    show("home");
+  }
+});
 
 function startChat(mode,title){const c={id:Date.now(),title:title||"New chat",mode,msgs:[]};chats.unshift(c);cid=c.id;return c}
 function newChat(mode){startChat(mode);show("chat");inp.focus()}

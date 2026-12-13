@@ -201,6 +201,15 @@ h1 em{font-style:normal;background:linear-gradient(90deg,var(--v),var(--m),var(-
  <button class="skip" id="lskip" style="margin-top:0">Continue as guest</button>
  <div class="note">Creating an account shares your name and email with the app owner. Your password stays on this device and is never stored in plain text.</div>
 </section>
+
+<!-- SCREEN 6: PASSWORD RESET -->
+<section class="scr" id="reset" style="justify-content:center">
+ <div class="hero"><div class="mini"></div><h1 style="max-width:none;margin:0 auto 6px">Reset <em>Password</em></h1><p>Choose a new password for your account.</p></div>
+ <input class="fld glass" id="rp1" type="password" placeholder="New password (min 6 characters)" autocomplete="new-password">
+ <input class="fld glass" id="rp2" type="password" placeholder="Confirm new password" autocomplete="new-password">
+ <button class="cta" id="rpsave" style="flex:none">Update Password</button>
+ <button class="skip" id="rpcancel">Back to Login</button>
+</section>
 </div>
 <div id="sheet"><div class="sh"><div class="grab"></div><h3>Chat options</h3><div id="shl"></div></div></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -323,34 +332,57 @@ $("#lmode").onclick = () => loginMode(!signup);
 
 $("#forgot").onclick = async () => {
   const e = $("#le").value.trim().toLowerCase();
-  if(!/^\\S+@\\S+\\.\\S+$/.test(e)) return toast("Please enter your email address first.", "error");
+  if(!/^\S+@\S+\.\S+$/.test(e)) return toast("Please enter a valid email address first.", "error");
   try{
     const {error} = await sb.auth.resetPasswordForEmail(e, {redirectTo: location.origin + location.pathname});
     if(error) throw error;
     toast("Password reset email sent successfully!", "success");
   }catch(err){
     const msg = (err.message || "").toLowerCase();
-    if(msg.includes("rate limit") || msg.includes("too many")) toast("Too many reset requests. Please wait a little and try again.", "error");
-    else if(msg.includes("not found") || msg.includes("user")) toast("No account found with this email. Check the address and try again.", "error");
-    else toast("Could not send the reset email. Check your email address and Supabase email settings, then try again.", "error");
+    if(msg.includes("rate limit") || msg.includes("too many")) toast("Too many reset requests. Please wait and try again.", "error");
+    else toast("Could not send reset email. Please check the address and try again.", "error");
   }
 };
 
-// When the user opens Supabase's recovery link, ask for a new password.
-sb.auth.onAuthStateChange(async (event, session) => {
+// Show the custom reset-password screen when the recovery link opens the app.
+sb.auth.onAuthStateChange((event, session) => {
   if(event === "PASSWORD_RECOVERY" && session){
-    const next = prompt("Enter your new password (minimum 6 characters):");
-    if(!next) return toast("Password update cancelled.", "error");
-    if(next.length < 6) return toast("Password must be at least 6 characters.", "error");
-    try{
-      const {error} = await sb.auth.updateUser({password: next});
-      if(error) toast("Password update failed. Please open the latest reset email link and try again.", "error");
-      else toast("Password updated successfully! You can now log in.", "success");
-    }catch(err){
-      toast("Password update failed. Please check your connection and try again.", "error");
-    }
+    show("reset");
+    toast("Enter and confirm your new password.", "success");
   }
 });
+
+$("#rpsave").onclick = async () => {
+  const p1 = $("#rp1").value;
+  const p2 = $("#rp2").value;
+  const btn = $("#rpsave");
+  if(p1.length < 6) return toast("Password must be at least 6 characters.", "error");
+  if(p1 !== p2) return toast("Passwords do not match. Please try again.", "error");
+  btn.disabled = true;
+  btn.textContent = "Updating...";
+  try{
+    const {error} = await sb.auth.updateUser({password:p1});
+    if(error) throw error;
+    $("#rp1").value = "";
+    $("#rp2").value = "";
+    toast("Password updated successfully! You can now log in.", "success");
+    await sb.auth.signOut();
+    setUser(null);
+    loginMode(false);
+    show("login");
+  }catch(err){
+    toast("Password update failed. Please open the latest reset email link and try again.", "error");
+  }finally{
+    btn.disabled = false;
+    btn.textContent = "Update Password";
+  }
+};
+
+$("#rpcancel").onclick = () => {
+  $("#rp1").value = "";
+  $("#rp2").value = "";
+  show("login");
+};
 
 async function logUser(){}
 
@@ -600,3 +632,4 @@ $("#q").oninput=drawHome;
 drawHome();
 if(!user)show("login"); /* first launch: ask to log in */
 </script></body></html>
+

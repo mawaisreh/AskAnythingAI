@@ -344,9 +344,14 @@ $("#forgot").onclick = async () => {
   }
 };
 
-// Show the custom reset-password screen when the recovery link opens the app.
+// Keep password recovery navigation from being overwritten by normal login/home startup.
+const recoveryLinkDetected = /type=recovery/i.test(location.hash + location.search)
+  || new URLSearchParams(location.search).has("code");
+let recoveryMode = recoveryLinkDetected;
+
 sb.auth.onAuthStateChange((event, session) => {
-  if(event === "PASSWORD_RECOVERY" && session){
+  if(event === "PASSWORD_RECOVERY"){
+    recoveryMode = true;
     show("reset");
     toast("Enter and confirm your new password.", "success");
   }
@@ -473,9 +478,14 @@ $("#lskip").onclick = () => {
   show("home");
 };
 
-// Restore existing Supabase session
+// Restore existing Supabase session, but never redirect away from a recovery screen.
 sb.auth.getSession().then(({data}) => {
   const session = data.session;
+
+  if(recoveryMode){
+    show("reset");
+    return;
+  }
 
   if(session){
     const u = session.user;
@@ -630,6 +640,6 @@ $("#homeVoice").onclick=()=>openVoice(true);
 
 $("#q").oninput=drawHome;
 drawHome();
-if(!user)show("login"); /* first launch: ask to log in */
+if(recoveryMode) show("reset");
+else if(!user)show("login"); /* first launch: ask to log in */
 </script></body></html>
-

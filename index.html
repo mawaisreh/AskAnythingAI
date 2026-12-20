@@ -141,6 +141,17 @@ h1 em{font-style:normal;background:linear-gradient(90deg,var(--v),var(--m),var(-
 @keyframes toastLiquidIn{0%{opacity:0;transform:translate(-50%,-42%) scale(.72,.88);filter:blur(8px)}55%{opacity:1;transform:translate(-50%,-51%) scale(1.04,.97);filter:blur(0)}78%{transform:translate(-50%,-49%) scale(.99,1.02)}100%{opacity:1;transform:translate(-50%,-50%) scale(1)}}
 @keyframes toastShine{to{transform:translateX(75%) rotate(-8deg)}}
 @keyframes toastLiquidOut{to{opacity:0;transform:translate(-50%,-46%) scale(.92,.96);filter:blur(3px)}}
+/* ===== PASSWORD STRING ANIMATION ===== */
+.pwx{position:relative;width:100%;margin-bottom:22px}
+.pwx .fld{margin-bottom:0}
+.pwx canvas{position:absolute;left:0;width:100%;pointer-events:none;z-index:3}
+.pwm{position:absolute;left:6px;top:100%;margin-top:5px;font-size:11.5px;color:var(--mu);pointer-events:none;white-space:nowrap;transition:color .2s}
+.okb{position:fixed;inset:0;display:grid;place-items:start center;padding-top:20vh;pointer-events:none;z-index:90;animation:okf 1.8s both}
+.okb svg{filter:drop-shadow(0 0 16px rgba(52,211,153,.6))}
+.okb circle{fill:rgba(10,20,30,.55);stroke:#34d399;stroke-width:4;stroke-dasharray:277;stroke-dashoffset:277;animation:okd .6s ease-out forwards}
+.okb path{fill:none;stroke:#34d399;stroke-width:7;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:80;stroke-dashoffset:80;animation:okd .4s .45s ease-out forwards}
+@keyframes okd{to{stroke-dashoffset:0}}
+@keyframes okf{0%{opacity:0;transform:scale(.7)}12%{opacity:1;transform:scale(1)}80%{opacity:1}100%{opacity:0}}
 </style></head>
 <body><div id="app">
 
@@ -600,10 +611,10 @@ function mic(){
   rec.onerror=()=>{toast("Tap the mic to speak");fromVoice=false};
   rec.onend=()=>{setMic(false);if(base.trim()&&fromVoice)send(base)};rec.start();setMic(true)}
 }
-if(window.claude)window.claude.use("dictation").then(d=>{if(!d)return;dict=d;
+try{if(window.claude&&typeof window.claude.use==="function")Promise.resolve(window.claude.use("dictation")).then(d=>{if(!d)return;dict=d;
  d.onPartial(({text})=>showT((base+" "+text).trim()));
  d.onFinal(({text})=>{base=(base+" "+text).trim();showT(base)});
- d.onState(({state})=>{setMic(state==="listening");if(state==="idle"&&base.trim()&&fromVoice)send(base)})}).catch(()=>{});
+ d.onState(({state})=>{setMic(state==="listening");if(state==="idle"&&base.trim()&&fromVoice)send(base)})}).catch(()=>{})}catch(e){}
 function openVoice(fresh){
  if(fresh||!cur())startChat("chat","Voice chat");
  talk=true;show("voice");$("#rep").textContent="Tap the mic and talk to me like a phone call.";showT("");mic()}
@@ -625,7 +636,7 @@ function acct(){const l=$("#shl");l.innerHTML="";$("#sheet h3").textContent="Acc
  p.querySelector("b").textContent=user&&user.name?user.name:"Guest";p.querySelector("small").textContent=user&&user.email?user.email:"Not logged in";l.appendChild(p);
  const out=user&&!user.guest;const o=document.createElement("button");o.className="so"+(out?" red":"");
  o.innerHTML="<div class='ib'>"+ic(out?"logout":"user")+"</div><div><b></b></div>";o.querySelector("b").textContent=out?"Log out":"Log in";
- o.onclick=()=>{$("#sheet").classList.remove("on");setUser(null);loginMode(false);show("login")};l.appendChild(o);
+ o.onclick=()=>{$("#sheet").classList.remove("on");sb.auth.signOut();setUser(null);loginMode(false);show("login")};l.appendChild(o);
  if(isOwner){const u=document.createElement("button");u.className="so";u.innerHTML="<div class='ib'>"+ic("user")+"</div><div><b>Registered users</b><small>See who signed up (owner only)</small></div>";u.onclick=usersList;l.appendChild(u)}
  $("#sheet").classList.add("on")}
 $("#avBtn").onclick=acct;
@@ -642,4 +653,66 @@ $("#q").oninput=drawHome;
 drawHome();
 if(recoveryMode) show("reset");
 else if(!user)show("login"); /* first launch: ask to log in */
+
+/* ===== PASSWORD STRING ANIMATION (slingshot string + dots) ===== */
+(function(){
+const RM=matchMedia("(prefers-reduced-motion: reduce)").matches;
+const COM=["123456","1234567","12345678","123456789","password","qwerty","111111","abc123","000000","iloveyou"];
+const UP=60,DN=40,N=48,F=[];
+function rate(p){const n=p.length;
+ if(!n)return{h:262,m:""};
+ if(COM.includes(p.toLowerCase()))return{h:0,m:"Thrown out: too common. Try 3 or 4 words.",bad:1};
+ if(n<6)return{h:0,m:"Too short. Add "+(6-n)+" more character"+(6-n>1?"s":"")+".",bad:1};
+ const k=/[a-z]/.test(p)+/[A-Z]/.test(p)+/\d/.test(p)+/[^A-Za-z0-9]/.test(p);
+ if(n>=12||(n>=8&&k>=3))return{h:145,m:"Strong. Long beats clever."};
+ if(n>=8)return{h:75,m:"Good. A few more characters make it strong."};
+ return{h:28,m:"Weak. Add "+(8-n)+" more."}}
+function make(inp){
+ const w=document.createElement("div");w.className="pwx";inp.parentNode.insertBefore(w,inp);w.appendChild(inp);
+ const cv=document.createElement("canvas"),ms=document.createElement("div");ms.className="pwm";w.append(cv,ms);
+ const cx=cv.getContext("2d"),dpr=Math.min(window.devicePixelRatio||1,2);
+ let W=0,H=0,base=0,y=new Array(N).fill(0),v=new Array(N).fill(0),ps=[],ride=0,pull=null,hue=262,th=262,raf=0;
+ const px=i=>i/(N-1)*W;
+ const showMsg=()=>!inp.closest("#login")||(typeof signup!=="undefined"&&signup);
+ function size(){const r=w.getBoundingClientRect();if(!r.width)return false;const nh=r.height+UP+DN;
+  if(r.width!==W||nh!==H){W=r.width;H=nh;base=UP+r.height-1;cv.style.top=-UP+"px";cv.style.height=H+"px";cv.width=W*dpr;cv.height=H*dpr;cx.setTransform(dpr,0,0,dpr,0,0)}return true}
+ function launch(x,yy,n,pw){if(RM)return;for(let k=0;k<n;k++)ps.push({x,y:yy,vx:(Math.random()-.5)*3,vy:-(2+Math.random()*pw),r:2+Math.random()*2,a:1})}
+ function pluck(x,a){const c=Math.round(x/W*(N-1));for(let k=-3;k<=3;k++){const i=c+k;if(i>0&&i<N-1)v[i]+=a*(1-Math.abs(k)/4)}}
+ function kick(){if(!raf&&size())raf=requestAnimationFrame(frame)}
+ function release(){const n=ride;for(let j=1;j<=n;j++){const i=Math.round(j/(n+1)*(N-1));launch(px(i),base+y[i]-3,1,4)}
+  pull=null;ride=0;th=showMsg()?rate(inp.value).h:262}
+ function frame(){raf=0;if(!size())return;let e=0;
+  if(pull){for(let i=1;i<N-1;i++){const s=Math.max(0,1-Math.abs(px(i)-pull.x)/(W*.6));y[i]=pull.d*Math.pow(s,1.4);v[i]=0}e=1;
+   if(pull.go){pull.d+=(pull.max-pull.d)*.3;if(pull.max-pull.d<1){pull.go=0;pull.hold=8}}else if(--pull.hold<=0)release()}
+  else{const o=y.slice();for(let i=1;i<N-1;i++)v[i]=(v[i]+(o[i-1]+o[i+1]-2*o[i])*.32-o[i]*.015)*.97;
+   for(let i=1;i<N-1;i++){y[i]+=v[i];e+=Math.abs(y[i])+Math.abs(v[i])}}
+  hue+=(th-hue)*.12;
+  const c="hsl("+hue+" 85% 62%)",dot=document.documentElement.dataset.theme==="light"?"#6a3df0":"#fff";
+  cx.clearRect(0,0,W,H);cx.lineWidth=2;cx.strokeStyle=c;cx.shadowColor=c;cx.shadowBlur=8;cx.beginPath();
+  for(let i=0;i<N;i++){const X=px(i),Y=base+y[i];i?cx.lineTo(X,Y):cx.moveTo(X,Y)}
+  cx.stroke();cx.shadowBlur=0;cx.fillStyle=dot;
+  if(pull)for(let j=1;j<=ride;j++){const i=Math.round(j/(ride+1)*(N-1));cx.beginPath();cx.arc(px(i),base+y[i]-3,3,0,7);cx.fill()}
+  ps=ps.filter(p=>p.a>.02);
+  for(const p of ps){p.x+=p.vx;p.y+=p.vy;p.vy+=.28;p.a-=p.y>base&&p.vy>0?.1:.016;cx.globalAlpha=Math.max(p.a,0);cx.beginPath();cx.arc(p.x,p.y,p.r,0,7);cx.fill()}
+  cx.globalAlpha=1;
+  if(e>.05||ps.length||Math.abs(th-hue)>.5||pull)raf=requestAnimationFrame(frame)}
+ inp.addEventListener("input",()=>{if(!size())return;const p=inp.value,r=rate(p),sm=showMsg();
+  th=sm?r.h:262;ms.textContent=sm?r.m:"";ms.style.color=sm&&p?"hsl("+r.h+" 80% 68%)":"";
+  const x=Math.min(W-16,18+p.length*9);pluck(x,3+Math.random()*2);launch(x,base,2,3);
+  if(sm&&p&&r.bad&&(p.length>=6||COM.includes(p.toLowerCase())))fail(null);kick()});
+ inp.addEventListener("focus",()=>{if(size()){pluck(W/2,3);kick()}});
+ function fail(b){if(RM||!size())return;if(!inp.value&&showMsg())ms.textContent="Type a password first.",ms.style.color="hsl(0 80% 68%)";
+  const r=b?b.getBoundingClientRect():null,wr=w.getBoundingClientRect();
+  pull={x:r?Math.min(Math.max(r.left+r.width/2-wr.left,20),W-20):W/2,d:0,max:DN-8,go:1,hold:0};ride=10;th=0;kick()}
+ function ok(){if(!size())return;th=145;pluck(W/2,6);launch(W/2,base,10,4);kick()}
+ setInterval(()=>{if(w.offsetParent)kick()},800);
+ return{fail,ok}}
+const f1=make($("#lp")),f2=make($("#rp1"));F.push(f1,f2);
+$("#lgo").addEventListener("click",()=>{const p=$("#lp").value;if(p.length<6||(signup&&COM.includes(p.toLowerCase())))f1.fail($("#lgo"))});
+$("#rpsave").addEventListener("click",()=>{const p=$("#rp1").value;if(p.length<6||p!==$("#rp2").value)f2.fail($("#rpsave"))});
+function badge(){const d=document.createElement("div");d.className="okb";
+ d.innerHTML='<svg viewBox="0 0 100 100" width="120" height="120"><circle cx="50" cy="50" r="44"/><path d="M30 52l14 14 27-30"/></svg>';
+ document.body.appendChild(d);setTimeout(()=>d.remove(),1800);F.forEach(f=>f.ok())}
+const T0=toast;toast=function(t,type){if(/Login successful|created successfully|updated successfully/i.test(t))badge();T0(t,type)};
+})();
 </script></body></html>

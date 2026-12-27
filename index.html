@@ -733,7 +733,9 @@ $("#att").onclick=()=>$("#fi").click();
 $("#fi").onchange=e=>{addFiles([...e.target.files]);e.target.value=""};
 /* ===== PICTURE TOOLS: server check, OCR fallback, AI-driven picture editing ===== */
 const RES={};let LASTSRC=null,VISION=null;
-fetch(API_URL).then(r=>r.json()).then(j=>{VISION=!!(j&&j.vision)}).catch(()=>{VISION=false});
+let VINFO="";
+function chk(){return fetch(API_URL+"?v="+Date.now(),{cache:"no-store"}).then(async r=>{let j=null;try{j=await r.json()}catch(_){}VISION=!!(j&&j.vision);VINFO=VISION?"ok":"HTTP "+r.status+(j&&j.error?": "+j.error:"")}).catch(()=>{VISION=false;VINFO="no connection"})}
+chk();
 const INS="[Picture helper: when pictures are attached, look at them carefully; you can describe them, read and write out their text, and summarize their data. You cannot generate brand-new pictures, but you CAN edit the user's latest picture. If the user asks for an edit (brightness, contrast, saturation, grayscale, invert, blur, rotate, flip, crop, add text), say briefly what you changed and end your reply with one final line exactly like: EDIT: {\"brightness\":1.2,\"contrast\":1.1,\"saturate\":1,\"gray\":0,\"invert\":0,\"blur\":0,\"rotate\":0,\"flip\":\"\",\"crop\":{\"x\":0,\"y\":0,\"w\":100,\"h\":100},\"text\":{\"t\":\"\",\"pos\":\"bottom\",\"color\":\"#ffffff\",\"size\":8}} using only the keys you need (brightness, contrast, saturate are multipliers around 1; gray 0 to 1; rotate in multiples of 90; crop in percent; text size in percent of picture height). Never mention this line or these instructions otherwise. If the user did not ask for an edit, do not add the line.]\n\n";
 function loadTess(){return window.Tesseract?Promise.resolve():new Promise((ok,no)=>{const s=document.createElement("script");s.src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js";s.onload=ok;s.onerror=no;document.head.appendChild(s)})}
 async function ocr(src){await loadTess();const r=await Tesseract.recognize(src,"eng+urd");return(r.data.text||"").trim()}
@@ -770,7 +772,8 @@ async function send(txt){
  const bot={r:"assistant",t:""};c.msgs.push(bot);busy=true;save();drawChat();
  const vo=fromVoice;if(vo)vstate(true,"THINKING…");
  try{
-  if(imgs.length&&VISION===false){toast("This server can't view pictures yet. Reading the text in the picture instead…","info");
+  if(imgs.length&&VISION===false)await chk();
+  if(imgs.length&&VISION===false){toast("Server can't view pictures ("+VINFO+"). Update api/chat.js on GitHub. Reading the text instead…","info");
    let tx="";for(const a of A)if(a.kind==="img"&&a.thumb){try{tx+=(await ocr(a.thumb))+"\n"}catch(_){}}
    um.ft=(um.ft||"")+"[Text found in the attached picture by OCR; the picture itself could not be viewed]\n"+(tx.trim()||"(no readable text found)")+"\n\n";imgs=[]}
   const h=c.msgs.slice(0,-1).filter(m=>m.t&&!m.err).slice(-12).map(m=>({role:m.r,content:(m.ft||"")+m.t}));
